@@ -8,14 +8,13 @@ import { type GameEvents } from '#models/Game.js';
 import type { Reference } from '#models/Game.js';
 import Player from '#models/Player.js';
 import type Session from '#models/Session.js';
+import { ACTIVE_LIMIT } from '#models/Session.js';
 // @ts-ignore
 import type AccessToken from '#server/AccessToken.js';
 import Cache from '#utils/Cache.js';
 import { TypedEmitter, type NamespaceEventMap } from '#utils/emitter.js';
 // @ts-ignore
 import { test } from '#utils/jsQuery.js';
-
-export const ACTIVE_LIMIT = 120;
 
 export default class GameSession {
   protected static _cache: Cache<string, GameSession>;
@@ -46,8 +45,8 @@ export default class GameSession {
     const sessionPlayer = GameSessionPlayer.cache.use(player, () => GameSessionPlayer.create(player));
     sessionPlayer.addSession(this);
 
-    session.on('change:idle', this._onIdleChange.bind(this));
-    session.on('change:connected', this._onConnectedChange.bind(this));
+    session.on('change:active', this._onActiveChange.bind(this));
+    session.on('change:connected', this._onActiveChange.bind(this));
 
     return this;
   }
@@ -122,15 +121,7 @@ export default class GameSession {
     this.data.openedGameSummaryListGroups.delete(gsgslg);
   }
 
-  _onIdleChange({ data:{ newValue, oldValue } }:{ data:{ newValue:number, oldValue:number } }) {
-    const newInactive = newValue > ACTIVE_LIMIT;
-    const oldInactive = oldValue > ACTIVE_LIMIT;
-    if (newInactive === oldInactive) return;
-
-    for (const gameSession of this.data.openedGameSessions)
-      gameSession.emitPlayerStatus(this._player.id);
-  }
-  _onConnectedChange() {
+  _onActiveChange() {
     for (const gameSession of this.data.openedGameSessions)
       gameSession.emitPlayerStatus(this._player.id);
   }

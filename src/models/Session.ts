@@ -1,14 +1,17 @@
 import ActiveModel, { type AbstractEvents } from '#models/ActiveModel.js';
 import Cache from '#utils/Cache.js';
 
+export const ACTIVE_LIMIT = 120;
+
 type SessionEvents = AbstractEvents & {
-  'change:idle': { data:{ newValue:number, oldValue:number } },
+  'change:active': {},
   'change:connected': { data:{ newValue:boolean, oldValue:boolean } },
   'close': {},
 };
 
 export default class Session extends ActiveModel<SessionEvents> {
   protected static _cache: Cache<string, Session>;
+  protected active: boolean;
 
   protected data: {
     id: string,
@@ -24,6 +27,7 @@ export default class Session extends ActiveModel<SessionEvents> {
   constructor(data:Session['data']) {
     super();
     this.data = data;
+    this.active = this.idle <= ACTIVE_LIMIT;
     return this;
   }
 
@@ -68,17 +72,16 @@ export default class Session extends ActiveModel<SessionEvents> {
     return Math.floor((Date.now() - this.data.lastActiveAt.getTime()) / 1000);
   }
   set idle(idle) {
-    this.lastActiveAt = new Date(Date.now() - idle * 1000);
+    this.data.lastActiveAt = new Date(Date.now() - idle * 1000);
+
+    const active = idle <= ACTIVE_LIMIT;
+    if (active === this.active) return;
+
+    this.active = active;
+    this.emit('change:active');
   }
   get lastActiveAt() {
     return this.data.lastActiveAt;
-  }
-  set lastActiveAt(lastActiveAt) {
-    const oldIdle = this.data.lastActiveAt ? this.idle : 0;
-    if (lastActiveAt.getTime() === this.data.lastActiveAt?.getTime()) return;
-
-    this.data.lastActiveAt = lastActiveAt;
-    this.emit('change:idle', { data:{ newValue:this.idle, oldValue:oldIdle } });
   }
   get connected() {
     return this.data.connected;
