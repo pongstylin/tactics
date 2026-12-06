@@ -191,7 +191,7 @@ export default class Team extends ActiveModel<TeamEvents> {
   validateSet(data:(
     Partial<Pick<Team['data'], 'setVia' | 'randomSide'>> &
     { set?:Team['data']['set'] | Team['data']['setVia'] }
-  ), game:Game) {
+  ), game:Game, grants:Map<string, number> = new Map()) {
     if (!data.set) return;
 
     const firstTeam = game.state.teams.filter(t => !!t?.joinedAt).sort((a,b) => a!.joinedAt!.getTime() - b!.joinedAt!.getTime())[0];
@@ -206,7 +206,7 @@ export default class Team extends ActiveModel<TeamEvents> {
       throw new ServerError(403, 'May not assign a set to a forked team');
 
     if (data.setVia === 'temp')
-      data.set = game.state.gameType.validateSet(data.set);
+      data.set = game.state.gameType.validateSet(data.set, grants);
     else if (data.setVia === 'same') {
       if (game.state.rated)
         throw new ServerError(403, `May not use same set for rated games.`);
@@ -247,8 +247,8 @@ export default class Team extends ActiveModel<TeamEvents> {
     Pick<Team['data'], 'slot'> &
     Partial<Pick<Team['data'], 'name' | 'setVia' | 'randomSide'>> &
     { set:Team['data']['set'] | Team['data']['setVia'] }
-  ), gameSession:GameSession, game:Game) {
-    return Team.create({ slot:data.slot }).join(data, gameSession, game);
+  ), gameSession:GameSession, game:Game, grants?:Map<string, number>) {
+    return Team.create({ slot:data.slot }).join(data, gameSession, game, grants);
   }
 
   get id() {
@@ -468,7 +468,7 @@ export default class Team extends ActiveModel<TeamEvents> {
   join(data:(
     Partial<Pick<Team['data'], 'name' | 'setVia' | 'randomSide'>> &
     { set?:Team['data']['set'] | Team['data']['setVia'] }
-  ), gameSession:GameSession, game:Game | null = null) {
+  ), gameSession:GameSession, game:Game | null = null, grants?:Map<string, number>) {
     if (this.data.joinedAt)
       throw new ServerError(409, 'This team has already been joined');
     if (this.data.playerId && this.data.playerId !== gameSession.player.id)
@@ -479,7 +479,7 @@ export default class Team extends ActiveModel<TeamEvents> {
       delete data.set;
     } else if (data.set)
       if (game)
-        this.validateSet(data, game);
+        this.validateSet(data, game, grants);
       else
         throw new Error(`Game is required to validate a set`);
 

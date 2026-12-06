@@ -14,3 +14,11 @@ src/utils/Cache.js
 src/utils/emitter.js
 src/data/archive
 tsconfig.tsbuildinfo
+
+# AI kit: generated map
+.kit
+.opencode
+.plan
+opencode.json
+AGENTS.md
+PLAN.md
