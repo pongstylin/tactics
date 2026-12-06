@@ -660,8 +660,12 @@ export default class GameService extends Service {
       // The team hasn't joined the game yet if they ARE the creator and haven't specified a set (e.g. single player games)
       else if (teamData.set === undefined && gameType.isCustomizable)
         team = Team.createReserve(teamData);
-      else
-        team = Team.createJoin(teamData, session, game);
+      else {
+        const grants = gameType.isCustomizable && teamData.set && typeof teamData.set === 'object'
+          ? (await this.data.getPlayerAvatars(creator)).listUnits
+          : undefined;
+        team = Team.createJoin(teamData, session, game, grants);
+      }
 
       if (teamData.set)
         team.set = this.data.getTeamSet(teamData.set, gameType);
@@ -796,10 +800,14 @@ export default class GameService extends Service {
     /*
      * A player may join a pre-existing team, e.g. on forked or practice games.
      */
+    const grants = gameType.isCustomizable && teamData.set && typeof teamData.set === 'object'
+      ? (await this.data.getPlayerAvatars(player)).listUnits
+      : undefined;
+
     if (team)
-      team.join(teamData, session, game);
+      team.join(teamData, session, game, grants);
     else
-      team = Team.createJoin(teamData, session, game);
+      team = Team.createJoin(teamData, session, game, grants);
 
     if (teamData.set)
       team.set = this.data.getTeamSet(teamData.set, gameType);
