@@ -67,39 +67,47 @@ function renderPage() {
 }
 
 function renderACL() {
-  const ruleTypes = [ 'newAccounts', 'guestAccounts' ];
-  const aclTypes = [ 'muted', 'blocked' ];
+  const aclRules = {
+    newAccounts: [ 'muted', 'blocked' ],
+    guestAccounts: [ 'muted', 'blocked' ],
+    realtimeChallenges: [ 'blocked' ],
+    correspondenceChallenges: [ 'blocked' ],
+  };
   const relationshipTypes = [ 'friended', 'muted', 'blocked' ];
   const sortedACL = [ ...relationships ].sort((a,b) =>
     relationshipTypes.indexOf(a[1].type) - relationshipTypes.indexOf(b[1].type) ||
     a[1].name.localeCompare(b[1].name)
   );
 
-  const divACL = document.querySelector('.acl');
   const activateACL = newACL => {
     acl = newACL;
-    for (const ruleType of ruleTypes)
+    for (const [ ruleType, aclTypes ] of Object.entries(aclRules))
       for (const aclType of aclTypes)
-        divACL.querySelector(`.rule[data-rule=${ruleType}] .${aclType}`).classList.toggle('active', acl[ruleType] === aclType);
+        for (const button of document.querySelectorAll(`.rule[data-rule=${ruleType}] .${aclType}`))
+          button.classList.toggle('active', acl[ruleType] === aclType);
   };
   activateACL(acl);
-  divACL.addEventListener('click', event => {
-    const spnButton = event.target.closest('.muted, .blocked');
-    if (!spnButton)
-      return;
+  for (const divACL of document.querySelectorAll('.acl')) {
+    divACL.addEventListener('click', event => {
+      const spnButton = event.target.closest('.muted, .blocked');
+      if (!spnButton)
+        return;
 
-    const divRule = spnButton.closest('.rule');
-    const newACL = { ...acl };
+      const divRule = spnButton.closest('.rule');
+      const newACL = { ...acl };
 
-    if (spnButton.classList.contains('active'))
-      newACL[divRule.dataset.rule] = null;
-    else
-      newACL[divRule.dataset.rule] = spnButton.dataset.value;
-    authClient.setACL({
-      newAccounts: newACL.newAccounts,
-      guestAccounts: newACL.guestAccounts,
-    }).then(() => activateACL(newACL));
-  });
+      if (spnButton.classList.contains('active'))
+        newACL[divRule.dataset.rule] = null;
+      else
+        newACL[divRule.dataset.rule] = spnButton.dataset.value;
+      authClient.setACL({
+        newAccounts: newACL.newAccounts,
+        guestAccounts: newACL.guestAccounts,
+        realtimeChallenges: newACL.realtimeChallenges,
+        correspondenceChallenges: newACL.correspondenceChallenges,
+      }).then(() => activateACL(newACL));
+    });
+  }
 
   const divRelationships = document.querySelector('.relationships');
 

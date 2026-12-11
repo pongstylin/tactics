@@ -72,8 +72,10 @@ export default class AuthService extends Service {
         },
         provider: config.auth.enabled ? `enum([ ${AUTH_PROVIDERS.map(p => `'${p}'`)} ])` : 'string',
         acl: {
-          newAccounts: `enum([ 'muted', 'blocked' ]) | null`,
-          guestAccounts: `enum([ 'muted', 'blocked' ]) | null`,
+          'newAccounts?': `enum([ 'muted', 'blocked' ]) | null`,
+          'guestAccounts?': `enum([ 'muted', 'blocked' ]) | null`,
+          'realtimeChallenges?': `enum([ 'blocked' ]) | null`,
+          'correspondenceChallenges?': `enum([ 'blocked' ]) | null`,
         },
         relationship: {
           'type?': `enum([ 'friended', 'muted', 'blocked' ])`,

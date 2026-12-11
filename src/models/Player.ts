@@ -15,6 +15,8 @@ import obscenity from '#utils/obscenity.js';
 import { moderationException } from '#utils/openai.js';
 import Cache from '#utils/Cache.js';
 // @ts-ignore
+import { isCorrespondenceTimeLimit } from '#config/timeLimit.js';
+// @ts-ignore
 import serializer from '#utils/serializer.js';
 
 // @ts-ignore
@@ -66,7 +68,16 @@ enum Disposition {
 interface ACL {
   newAccounts: Disposition | null
   guestAccounts: Disposition | null
+  realtimeChallenges: 'blocked' | null
+  correspondenceChallenges: 'blocked' | null
 }
+
+const normalizeACL = (acl:Partial<ACL> | null | undefined): ACL => ({
+  newAccounts: acl?.newAccounts ?? null,
+  guestAccounts: acl?.guestAccounts ?? null,
+  realtimeChallenges: acl?.realtimeChallenges ?? null,
+  correspondenceChallenges: acl?.correspondenceChallenges ?? null,
+});
 
 const listeners = new WeakMap();
 
@@ -98,9 +109,8 @@ export default class Player extends ActiveModel<PlayerEvents> {
       confirmName: null,
       verified: false,
       identityToken: null,
-      acl: { newAccounts:null, guestAccounts:null },
       authProviderLinks: new Map(),
-    }, data);
+    }, data, { acl:normalizeACL(data.acl) });
 
     data.devices.forEach(d => this._subscribeDevice(d));
   }
@@ -221,19 +231,26 @@ export default class Player extends ActiveModel<PlayerEvents> {
   get devices() {
     return this.data.devices;
   }
-  get acl() {
+  get acl(): ACL & { muted:boolean } {
     return {
       muted: this.identity.muted,
       ...this.data.acl,
     };
   }
-  set acl(acl) {
-    if (acl.newAccounts === this.data.acl.newAccounts && acl.guestAccounts === this.data.acl.guestAccounts)
+  set acl(acl:Partial<ACL>) {
+    const normalized = normalizeACL(acl);
+    const current = this.data.acl;
+    if (
+      normalized.newAccounts === current.newAccounts &&
+      normalized.guestAccounts === current.guestAccounts &&
+      normalized.realtimeChallenges === current.realtimeChallenges &&
+      normalized.correspondenceChallenges === current.correspondenceChallenges
+    )
       return;
-    this.data.acl = acl;
+    this.data.acl = normalized;
     this.emit('acl', {
       target: this,
-      data: { acl },
+      data: { acl:normalized },
     });
     this.emit('change:acl');
   }
@@ -533,6 +550,12 @@ export default class Player extends ActiveModel<PlayerEvents> {
 
     return false;
   }
+  blocksChallenge(timeLimitName?:string | null) {
+    if (isCorrespondenceTimeLimit(timeLimitName))
+      return this.data.acl.correspondenceChallenges === 'blocked';
+
+    return this.data.acl.realtimeChallenges === 'blocked';
+  }
   hasMuted(player:Player, applyRules = true) {
     if (player === this)
       return false;
@@ -628,6 +651,15 @@ export default class Player extends ActiveModel<PlayerEvents> {
     if (json.confirmName === null)
       delete json.confirmName;
 
+    // Avoid mutating the live ACL while pruning default values.
+    json.acl = { ...json.acl };
+    for (const [ key, value ] of Object.entries(json.acl)) {
+      if (value === null || value === undefined)
+        delete (json.acl as Record<string, unknown>)[key];
+    }
+    if (Object.keys(json.acl).length === 0)
+      delete json.acl;
+
     return json;
   }
 };
@@ -637,7 +669,7 @@ serializer.addType({
   constructor: Player,
   schema: {
     type: 'object',
-    required: [ 'id', 'name', 'devices', 'acl', 'identityToken', 'createdAt', 'checkoutAt' ],
+    required: [ 'id', 'name', 'devices', 'identityToken', 'createdAt', 'checkoutAt' ],
     properties: {
       id: { type:'string', format:'uuid' },
       name: { type:'string' },
@@ -652,6 +684,8 @@ serializer.addType({
         properties: {
           newAccounts: { $ref:'#/definitions/aclType' },
           guestAccounts: { $ref:'#/definitions/aclType' },
+          realtimeChallenges: { $ref:'#/definitions/challengeAclType' },
+          correspondenceChallenges: { $ref:'#/definitions/challengeAclType' },
         },
         additionalProperties: false,
       },
@@ -679,6 +713,7 @@ serializer.addType({
     additionalProperties: false,
     definitions: {
       aclType: { type:'string', enum:[ 'friended', 'muted', 'blocked' ] },
+      challengeAclType: { type:[ 'string', 'null' ], enum:[ 'blocked', null ] },
     },
   },
 });

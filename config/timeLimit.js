@@ -40,6 +40,11 @@ export default {
 };
 
 /*
+ * Correspondence games use a day or week time limit per turn.
+ */
+export const isCorrespondenceTimeLimit = timeLimitName => timeLimitName === 'day' || timeLimitName === 'week';
+
+/*
  * Compute the turn time limit for the provided turn.
  *
  * `this` refers to a GameState object.

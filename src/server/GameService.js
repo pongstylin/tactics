@@ -1,4 +1,5 @@
 import setsBySlot from '#config/sets.js';
+import { isCorrespondenceTimeLimit } from '#config/timeLimit.js';
 import AccessToken from '#server/AccessToken.js';
 import Service from '#server/Service.js';
 import ServerError from '#server/Error.js';
@@ -17,6 +18,14 @@ import seqAsync from '#utils/seqAsync.js';
 import serializer, { unionType } from '#utils/serializer.js';
 
 const gameSummaryWithMetaCacheByPlayer = new WeakMap();
+
+const challengeBlockedMessage = (player, timeLimitName) => {
+  if (player.blocksChallenge('day') && player.blocksChallenge('blitz'))
+    return 'Sorry! That player is not accepting any challenges.';
+
+  const pace = isCorrespondenceTimeLimit(timeLimitName) ? 'correspondence' : 'real-time';
+  return `Sorry!  That player is not accepting ${pace} challenges.`;
+};
 
 // When the server is shut down in the middle of an auto surrender game,
 // the participants are allowed to safely bail on the game if they do not
@@ -642,6 +651,9 @@ export default class GameService extends Service {
           if (player.hasBlocked(creator))
             throw new ServerError(403, 'Sorry!  You are blocked from challenging this player.');
 
+          if (player.blocksChallenge(gameOptions.timeLimitName))
+            throw new ServerError(403, challengeBlockedMessage(player, gameOptions.timeLimitName));
+
           /*
            * You can't challenge a blocked player.  But you can downgrade them to muted first.
            */
@@ -699,15 +711,27 @@ export default class GameService extends Service {
   async onForkGameRequest(client, gameId, options) {
     this.debug(`forkGame: gameId=${gameId}; turnId=${options.turnId}, vs=${options.vs}, as=${options.as}`);
 
+    let target;
     if (![ 'yourself', 'same', 'invite' ].includes(options.vs)) {
       const player = await this.auth.getPlayer(options.vs);
       if (!player)
         throw new ServerError(409, `Team ${slot} has an unrecognized playerId`);
+      target = player;
       options.vs = { playerId:player.id, name:player.name };
     }
 
     const session = GameSession.cache.get(client.id);
     const game = await this._getGame(gameId);
+
+    if (options.vs === 'same') {
+      const opponents = game.state.teams.filter(t => t?.playerId && t.playerId !== session.player.id);
+      if (opponents.length === 1)
+        target = await this.auth.getPlayer(opponents[0].playerId);
+    }
+
+    if (target?.blocksChallenge('day'))
+      throw new ServerError(403, challengeBlockedMessage(target, 'day'));
+
     const newGame = await this.data.forkGame(game, session, options);
 
     return newGame.id;
