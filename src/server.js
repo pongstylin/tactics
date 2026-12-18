@@ -56,6 +56,12 @@ app.post(`${PATH}/report`, (req, res) => {
   res.send(true);
 });
 app.get(`${PATH}/announcements`, (req, res) => res.send(serializer.transform(new Map([
+  [ 20261218, {
+    title: `Lobby Game Alerts`,
+    message: `
+      Now you can put your avatar down in the lobby and go watch a replay of another game while you wait for a challenger.  You'll get a popup letting you know the game started.
+    `
+  } ],
 ]))));
 app.post(`${PATH}/promote`, async (req, res) => {
   const tokenValue = req.headers.authorization?.replace(/^Bearer /, '');

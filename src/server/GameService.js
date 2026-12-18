@@ -1181,6 +1181,8 @@ export default class GameService extends Service {
       return this.onJoinGameGroup(client, groupPath, groupPath.slice(7), params);
     else if (groupPath.startsWith('/myGames/'))
       return this.onJoinMyGamesGroup(client, groupPath, groupPath.slice(9), params);
+    else if (groupPath.startsWith('/activeLobbyGame/'))
+      return this.onJoinActiveLobbyGameGroup(client, groupPath, groupPath.slice(17));
     else if (groupPath === '/collections' || groupPath.startsWith('/collections/'))
       return this.onJoinCollectionGroup(client, groupPath, groupPath.slice(13), params);
     else
@@ -1191,6 +1193,8 @@ export default class GameService extends Service {
       return this.onLeaveGameGroup(client, groupPath, groupPath.slice(7), 'request');
     else if (groupPath.startsWith('/myGames/'))
       return this.onLeaveMyGamesGroup(client, groupPath, groupPath.slice(9));
+    else if (groupPath.startsWith('/activeLobbyGame/'))
+      return this.onLeaveActiveLobbyGameGroup(client, groupPath);
     else if (groupPath === '/collections' || groupPath.startsWith('/collections/'))
       return this.onLeaveCollectionGroup(client, groupPath, groupPath.slice(13));
     else
@@ -1278,6 +1282,35 @@ export default class GameService extends Service {
     });
 
     return response;
+  }
+  async onJoinActiveLobbyGameGroup(client, groupPath, playerId) {
+    const session = GameSession.cache.get(client.id);
+    const player = session.player;
+    if (playerId !== player.id)
+      throw new ServerError(403, 'You may not join other player game groups');
+
+    session.joinGroup(groupPath);
+
+    this._emit({
+      type: 'joinGroup',
+      client: client.id,
+      body: {
+        group: groupPath,
+        user: {
+          id: player.id,
+          name: player.name,
+        },
+      },
+    });
+
+    const playerGames = await this.data.getPlayerGames(playerId);
+    if (client.closed) return null;
+
+    const gameSummary = playerGames.find(gs =>
+      gs.startedAt && !gs.endedAt && gs.collection?.startsWith('lobby/')
+    );
+
+    return gameSummary?.id ?? null;
   }
   /*
    * TODO: This method is sensitive to a client disconnecting before asynchronous tasks are done.
@@ -1491,8 +1524,14 @@ export default class GameService extends Service {
     });
 
     if (!game.state.startedAt) {
-      game.state.once('startGame', () => this._recordGameStats(game));
-      game.state.once('endGame', () => this._recordGameStats(game));
+      game.state.once('startGame', () => {
+        this._recordGameStats(game);
+        this._notifyLobbyGame(game, 'started');
+      });
+      game.state.once('endGame', () => {
+        this._recordGameStats(game);
+        this._notifyLobbyGame(game, 'ended');
+      });
 
       if (game.collection && game.state.timeLimit.base < 86400) {
         state.autoCancel.open(game.id, true);
@@ -1500,7 +1539,10 @@ export default class GameService extends Service {
         game.on('delete', () => state.autoCancel.delete(game.id));
       }
     } else if (!game.state.endedAt) {
-      game.state.once('endGame', () => this._recordGameStats(game));
+      game.state.once('endGame', () => {
+        this._recordGameStats(game);
+        this._notifyLobbyGame(game, 'ended');
+      });
 
       // If a game is being attached, that means it was just added to the cache.
       // The game might be loaded as a result of the server starting up and the
@@ -1747,6 +1789,23 @@ export default class GameService extends Service {
     const player = session.player;
     session.leaveGroup(groupPath);
     session.closeGameSummaryListGroup(groupPath);
+
+    this._emit({
+      type: 'leaveGroup',
+      client: client.id,
+      body: {
+        group: groupPath,
+        user: {
+          id: player.id,
+          name: player.name,
+        },
+      },
+    });
+  }
+  onLeaveActiveLobbyGameGroup(client, groupPath) {
+    const session = GameSession.cache.get(client.id);
+    const player = session.player;
+    session.leaveGroup(groupPath);
 
     this._emit({
       type: 'leaveGroup',
@@ -2020,6 +2079,34 @@ export default class GameService extends Service {
     return activity;
   }
 
+  _notifyLobbyGame(game, type) {
+    if (!game.collection?.startsWith('lobby/'))
+      return;
+
+    const data = type === 'started' ? game.id : null;
+    const playerIds = new Set(game.state.teams.filter(t => !!t?.playerId).map(t => t.playerId));
+
+    for (const playerId of playerIds) {
+      const player = Player.cache.get(playerId);
+      if (!player) continue;
+
+      const sessionPlayer = GameSessionPlayer.cache.get(player);
+      if (!sessionPlayer) continue;
+
+      const groupPath = `/activeLobbyGame/${playerId}`;
+      const joined = Array.from(sessionPlayer.gameSessions).some(gs => gs.memberOf(groupPath));
+      if (!joined) continue;
+
+      this._emit({
+        type: 'event',
+        body: {
+          group: groupPath,
+          type,
+          data,
+        },
+      });
+    }
+  }
   async _notifyYourTurn(game) {
     const player = await this.auth.getPlayer(game.state.currentTeam.playerId);
     if (!this._doNotifyYourTurn(player, game)) return;
