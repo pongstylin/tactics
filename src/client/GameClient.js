@@ -332,6 +332,11 @@ export default class GameClient extends Client {
 
     return this._server.joinAuthorized(this.name, `/myGames/${playerId}`, params);
   }
+  joinActiveLobbyGameGroup() {
+    const playerId = this._authClient.playerId;
+
+    return this._server.joinAuthorized(this.name, `/activeLobbyGame/${playerId}`);
+  }
   joinCollectionStatsGroup(params) {
     return this._server.joinAuthorized(this.name, '/collections', params);
   }

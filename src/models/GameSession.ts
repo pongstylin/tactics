@@ -152,6 +152,9 @@ export class GameSessionPlayer {
   static create(player:Player) {
     return this.cache.set(player, () => new GameSessionPlayer(player));
   }
+  get gameSessions() {
+    return this.data.gameSessions;
+  }
 
   /*
    * There is a tricky thing here.  It is possible that a player checked in with

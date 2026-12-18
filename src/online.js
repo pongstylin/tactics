@@ -13,6 +13,7 @@ import whenDOMReady from 'components/whenDOMReady.js';
 import whenTransitionEnds from 'components/whenTransitionEnds.js';
 import ConfigureGameModal from 'components/Modal/ConfigureGame.js';
 import ViewSetModal from 'components/Modal/ViewSet.js';
+import { closeLobbyGameAlert, showLobbyGameAlert } from 'components/lobbyGameAlert.js';
 import { getParam, unsetParam } from 'utils/hashParams.js';
 import sleep from 'utils/sleep.js';
 
@@ -657,19 +658,7 @@ function setYourLobbyGame(gameSummary, skipRender = false) {
       newGame.play();
     } else {
       tabContent.activeGameId = gameSummary.id;
-      popup({
-        message: 'You have an active lobby game!',
-        buttons: [
-          {
-            label: 'Play Now',
-            onClick: () => location.href = `game.html?${gameSummary.id}`,
-          },
-          {
-            label: 'Ignore',
-            onClick: () => {},
-          },
-        ],
-      });
+      showLobbyGameAlert(gameSummary.id);
     }
   }
 
@@ -677,6 +666,8 @@ function setYourLobbyGame(gameSummary, skipRender = false) {
     placeLobbyGame(gameSummary);
 }
 function unsetYourLobbyGame(gameSummary, skipRender = false) {
+  closeLobbyGameAlert();
+
   const tabContent = state.tabContent.lobby;
   const styleId = gameSummary.collection.slice(6);
   const isVisible = state.currentTab === 'lobby' && tabContent.selectedStyleId === styleId;

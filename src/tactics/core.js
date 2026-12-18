@@ -13,6 +13,7 @@ import AnimatedSprite from 'tactics/AnimatedSprite.js';
 import LocalTransport from 'tactics/LocalTransport.js';
 import RemoteTransport from 'tactics/RemoteTransport.js';
 import popup from 'components/popup.js';
+import { startLobbyGameAlert } from 'components/lobbyGameAlert.js';
 import SetImageRenderer from 'components/SetImageRenderer.js';
 import Progress from 'components/Modal/Progress.js';
 import SetBuilder from 'components/Modal/SetBuilder.js';
@@ -425,3 +426,5 @@ window.Tactics = {
     return this.makeCanvasSourceFromURL(Tactics.shrinkDataURI(uri));
   },
 };
+
+startLobbyGameAlert();
